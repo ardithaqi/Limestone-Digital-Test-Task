@@ -1,0 +1,222 @@
+{
+  "info": {
+    "_postman_id": "5b0f4c1e-6a55-4d0e-9d6e-2f6a5f0c7a11",
+    "name": "JSONPlaceholder - users and posts",
+    "description": "Run in order with the JSONPlaceholder environment selected.\n\nShared checks (status code, JSON schema of every array item) live in the collection scripts. Each request only declares what it expects, in its pre-request script: `expectedStatus`, and `itemSchema` when it returns a list.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Runs before every request's own script. Local variables can outlive a request",
+          "// during a run, so clear the previous request's expectations first.",
+          "pm.variables.unset('expectedStatus');",
+          "pm.variables.unset('itemSchema');",
+          "",
+          "if (!pm.environment.get('baseUrl')) {",
+          "    throw new Error('baseUrl is not set: select the JSONPlaceholder environment');",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const id = { type: 'integer', minimum: 1 };",
+          "const text = { type: 'string', pattern: '\\\\S' }; // at least one non-space character",
+          "",
+          "const schemas = {",
+          "    user: {",
+          "        type: 'object',",
+          "        required: ['id', 'name', 'username', 'email'],",
+          "        properties: { id: id, name: text, username: text, email: { type: 'string', pattern: '^\\\\S+@\\\\S+$' } }",
+          "    },",
+          "    post: {",
+          "        type: 'object',",
+          "        required: ['userId', 'id', 'title', 'body'],",
+          "        properties: { userId: id, id: id, title: text, body: text }",
+          "    }",
+          "};",
+          "",
+          "const expectedStatus = pm.variables.get('expectedStatus');",
+          "const itemSchema = pm.variables.get('itemSchema');",
+          "",
+          "// A request that declares nothing fails here instead of passing unchecked.",
+          "pm.test('Status code is ' + expectedStatus, function () {",
+          "    pm.expect(expectedStatus, 'expectedStatus declared by the request').to.be.a('number');",
+          "    pm.response.to.have.status(expectedStatus);",
+          "});",
+          "",
+          "if (itemSchema) {",
+          "    pm.test('Every item matches the ' + itemSchema + ' schema', function () {",
+          "        const items = pm.response.json();",
+          "        // An empty list would otherwise pass without checking anything.",
+          "        pm.expect(items).to.be.an('array').that.is.not.empty;",
+          "        items.forEach(function (item) {",
+          "            pm.expect(item).to.have.jsonSchema(schemas[itemSchema]);",
+          "        });",
+          "    });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "missingPostId",
+      "value": "99999"
+    }
+  ],
+  "item": [
+    {
+      "name": "Get users",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set('expectedStatus', 200);",
+              "pm.variables.set('itemSchema', 'user');",
+              "pm.collectionVariables.unset('userId'); // never reuse an id from an earlier run"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('A user is selected for the next request', function () {",
+              "    const user = pm.response.json()[0];",
+              "    pm.expect(user).to.have.property('id');",
+              "    pm.collectionVariables.set('userId', user.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/users",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "users"
+          ]
+        },
+        "description": "Selects the first user and stores its id in the `userId` collection variable."
+      },
+      "response": []
+    },
+    {
+      "name": "Get posts of the selected user",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set('expectedStatus', 200);",
+              "pm.variables.set('itemSchema', 'post');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Every post belongs to the selected user', function () {",
+              "    const userId = Number(pm.collectionVariables.get('userId'));",
+              "    const posts = pm.response.json();",
+              "    pm.expect(posts).to.be.an('array').that.is.not.empty;",
+              "    posts.forEach(function (post) {",
+              "        pm.expect(post.userId, 'owner of post ' + post.id).to.equal(userId);",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/posts?userId={{userId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "posts"
+          ],
+          "query": [
+            {
+              "key": "userId",
+              "value": "{{userId}}"
+            }
+          ]
+        },
+        "description": "Needs `userId`, set by \"Get users\"."
+      },
+      "response": []
+    },
+    {
+      "name": "Get a post that does not exist",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set('expectedStatus', 404);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/posts/{{missingPostId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "posts",
+            "{{missingPostId}}"
+          ]
+        },
+        "description": "`missingPostId` is a collection variable. The service holds posts 1 to 100."
+      },
+      "response": []
+    }
+  ]
+}
